@@ -1,0 +1,9 @@
+www/fonts/
+android/app/src/main/assets/
+out/
+build/
+.gradle/
+*.jks
+local.properties
+ios/*.xcodeproj
+ios/App/Info.plist

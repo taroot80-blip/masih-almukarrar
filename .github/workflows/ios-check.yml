@@ -1,0 +1,20 @@
+name: iOS compile check
+# يتأكد أن نسخة آيفون وآيباد تُبنى (للمحاكي، بلا توقيع). الرفع إلى App Store من Xcode على الماك.
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios-check.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - working-directory: ios
+        run: |
+          set -o pipefail
+          xcodegen
+          xcodebuild -project Mukarrar.xcodeproj -scheme Mukarrar -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO build | tail -40

@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+// مفتاح الرفع إلى Google Play يأتي من أسرار المستودع (KS_*).
+// وإن غاب، يُوقَّع بمفتاح التثبيت المباشر sideload.p12 حتى تُحدَّث النسخ فوق بعضها.
+def play = System.getenv('KS_PASSWORD') != null
+
+android {
+    namespace 'com.almaateeq.mukarrar'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.almaateeq.mukarrar'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        release {
+            storeFile rootProject.file(play ? System.getenv('KS_FILE') : 'sideload.p12')
+            storePassword play ? System.getenv('KS_PASSWORD') : 'sideload'
+            keyAlias play ? System.getenv('KS_ALIAS') : 'sideload'
+            keyPassword play ? System.getenv('KS_PASSWORD') : 'sideload'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    bundle { language { enableSplit = false } }
+    androidResources { noCompress += ['woff2'] }
+    lint { abortOnError false; checkReleaseBuilds false }
+}

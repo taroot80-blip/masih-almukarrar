@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ماسح المكرر</string>
+    <color name="green">#173a2b</color>
+    <color name="light">#f6f7f5</color>
+</resources>

@@ -25,7 +25,7 @@ jobs:
         env:
           KS_B64: ${{ secrets.KS_B64 }}
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
-          KS_ALIAS: mukarrar
+          KS_ALIAS: masih-almukarrar-upload
           KS_FILE: mukarrar-upload.jks
         run: |
           mkdir -p ../out

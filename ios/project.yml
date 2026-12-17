@@ -1,0 +1,35 @@
+# مشروع آيفون وآيباد. يُولَّد ملف Xcode بالأمر:  brew install xcodegen && cd ios && xcodegen
+name: Mukarrar
+options:
+  bundleIdPrefix: com.almaateeq
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  Mukarrar:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: ../www          # الواجهة المشتركة نفسها، بلا نسخة ثانية
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.almaateeq.mukarrar
+        PRODUCT_NAME: Mukarrar
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: ماسح المكرر
+        CFBundleDevelopmentRegion: ar
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryUsageDescription: يحتاج التطبيق إلى مكتبة الصور ليجد الصور والمقاطع المكررة ويحذفها بإذنك.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

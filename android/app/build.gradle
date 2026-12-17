@@ -1,8 +1,9 @@
 plugins { id 'com.android.application' }
 
-// مفتاح الرفع إلى Google Play يأتي من أسرار المستودع (KS_*).
-// وإن غاب، يُوقَّع بمفتاح التثبيت المباشر sideload.p12 حتى تُحدَّث النسخ فوق بعضها.
-def play = System.getenv('KS_PASSWORD') != null
+// مفتاح الرفع إلى Google Play لا يُحفظ في المستودع: يأتي من أسرار GitHub (KS_B64 وKS_PASSWORD)،
+// وسير العمل يفكّه إلى ملف مؤقت ويمرّر مكانه واسمه هنا. نسخته وكلمة سره في Drive «كلمات السر» وحدها.
+// وإن غاب، تُبنى نسخة للتثبيت المباشر موقّعة بـ sideload.p12 (لا تصلح لـ Google Play).
+def play = System.getenv('KS_PASSWORD') != null && System.getenv('KS_FILE') != null
 
 android {
     namespace 'com.almaateeq.mukarrar'
@@ -11,20 +12,23 @@ android {
         applicationId 'com.almaateeq.mukarrar'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
+    buildFeatures { buildConfig true }
     signingConfigs {
         release {
-            storeFile rootProject.file(play ? System.getenv('KS_FILE') : 'sideload.p12')
+            storeFile file(play ? System.getenv('KS_FILE') : rootProject.file('sideload.p12').path)
             storePassword play ? System.getenv('KS_PASSWORD') : 'sideload'
             keyAlias play ? System.getenv('KS_ALIAS') : 'sideload'
-            keyPassword play ? System.getenv('KS_PASSWORD') : 'sideload'
+            keyPassword play ? (System.getenv('KS_KEY_PASSWORD') ?: System.getenv('KS_PASSWORD')) : 'sideload'
         }
     }
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
         }
     }
@@ -32,4 +36,12 @@ android {
     bundle { language { enableSplit = false } }
     androidResources { noCompress += ['woff2'] }
     lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    // تحديثات Google Play من داخل التطبيق (مرن أساسي، وإجباري بأولوية 4 فأكثر)
+    implementation 'com.google.android.play:app-update:2.1.0'
+    // إعلانات Google (بانر وبيني) وموافقة المستخدم UMP
+    implementation 'com.google.android.gms:play-services-ads:24.4.0'
+    implementation 'com.google.android.ump:user-messaging-platform:3.2.0'
 }

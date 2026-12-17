@@ -1,4 +1,4 @@
-name: Build APK
+name: ماسح المكرر — بناء أندرويد (محمي)
 on:
   push:
     branches: [main]
@@ -9,6 +9,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.KS_B64 }}
+      KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: الواجهة المشتركة إلى أصول أندرويد
@@ -17,36 +20,63 @@ jobs:
           cp -r www android/app/src/main/assets/www
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
+      - name: مفتاح الرفع من الأسرار (لا يُحفظ في المستودع)
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASSWORD" ]; then
+            KS="$RUNNER_TEMP/mukarrar-upload.jks"
+            CLEAN=$(printf '%s' "$KS_B64" | tr -d '[:space:]' | sed 's/^\xEF\xBB\xBF//')
+            if ! printf '%s' "$CLEAN" | base64 -d > "$KS" 2>/dev/null; then echo "::error::KS_B64 ليس نص المفتاح المحوَّل كاملًا؛ انسخه من جديد والصقه وحده"; exit 1; fi
+            ALIAS=$(keytool -list -keystore "$KS" -storepass "$KS_PASSWORD" 2>/dev/null | grep -iE 'PrivateKeyEntry' | head -1 | cut -d, -f1)
+            if [ -z "$ALIAS" ]; then
+              # مفتاح صُنع بـ openssl على الماك قد يكون بتغليف قديم؛ يُفتح بـ openssl ويُعاد تغليفه بصيغة يقرؤها Java
+              PEM="$RUNNER_TEMP/mukarrar-key.pem"
+              if openssl pkcs12 -in "$KS" -nodes -passin env:KS_PASSWORD -legacy -out "$PEM" 2>/dev/null || openssl pkcs12 -in "$KS" -nodes -passin env:KS_PASSWORD -out "$PEM" 2>/dev/null; then
+                openssl pkcs12 -export -in "$PEM" -name masih-almukarrar-upload -out "$KS" -passout env:KS_PASSWORD
+                shred -u "$PEM" 2>/dev/null || rm -f "$PEM"
+                ALIAS=$(keytool -list -keystore "$KS" -storepass "$KS_PASSWORD" 2>/dev/null | grep -iE 'PrivateKeyEntry' | head -1 | cut -d, -f1)
+              else
+                echo "::error::كلمة السر في KS_PASSWORD لا تفتح المفتاح"; exit 1
+              fi
+            fi
+            if [ -z "$ALIAS" ]; then echo "::error::تعذّر فتح المفتاح: تأكد من KS_B64 وKS_PASSWORD"; exit 1; fi
+            echo "KS_FILE=$KS" >> "$GITHUB_ENV"
+            echo "KS_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+            echo "اسم المفتاح: $ALIAS"
+            keytool -list -v -keystore "$KS" -storepass "$KS_PASSWORD" -alias "$ALIAS" | grep -E 'SHA1:|SHA256:' | head -2
+          else
+            echo "::warning::مفتاح الرفع غير مضاف (KS_B64 وKS_PASSWORD)؛ تُبنى نسخة للتثبيت المباشر فقط، لا تصلح لـ Google Play."
+            echo "KS_PASSWORD=" >> "$GITHUB_ENV"
+          fi
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
-      - name: Build
+      - name: البناء مع تشويش R8
         working-directory: android
-        env:
-          KS_B64: ${{ secrets.KS_B64 }}
-          KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
-          KS_ALIAS: masih-almukarrar-upload
-          KS_FILE: mukarrar-upload.jks
         run: |
+          [ "$SIGNED" = "1" ] || unset KS_PASSWORD KS_B64
+          gradle :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
           mkdir -p ../out
-          if [ -n "$KS_B64" ] && [ -n "$KS_PASSWORD" ]; then
-            echo "$KS_B64" | tr -d ' \r\n' | base64 -d > mukarrar-upload.jks
-            gradle :app:assembleRelease :app:bundleRelease --no-daemon
-            cp app/build/outputs/bundle/release/app-release.aab ../out/mukarrar.aab
-            echo "KIND=موقّع بمفتاح الرفع (صالح لـ Google Play)" >> "$GITHUB_ENV"
-          else
-            unset KS_PASSWORD KS_B64
-            gradle :app:assembleRelease --no-daemon
-            echo "KIND=نسخة للتثبيت المباشر على الهاتف" >> "$GITHUB_ENV"
-          fi
           cp app/build/outputs/apk/release/app-release.apk ../out/mukarrar.apk
+          cp app/build/outputs/mapping/release/mapping.txt ../out/mukarrar-mapping.txt
+          if [ "$SIGNED" = "1" ]; then
+            cp app/build/outputs/bundle/release/app-release.aab ../out/mukarrar.aab
+            echo "KIND=موقّعة بمفتاح الرفع: mukarrar.aab لـ Google Play، وmukarrar.apk للتجربة" >> "$GITHUB_ENV"
+          else
+            echo "KIND=نسخة للتثبيت المباشر على الهاتف (لا تصلح لـ Google Play)" >> "$GITHUB_ENV"
+          fi
           ls -la ../out
+      - name: التحقق من التشويش والإعلانات
+        run: |
+          unzip -p out/mukarrar.apk 'classes*.dex' | strings | grep -c 'InAppUpdates' && echo "::warning::اسم الصنف ظاهر" || echo "أسماء الأصناف مشوشة"
+          unzip -l out/mukarrar.apk | grep -q 'assets/www/index.html' && echo "الواجهة موجودة" || { echo "::error::الواجهة غير موجودة في التطبيق"; exit 1; }
       - uses: actions/upload-artifact@v4
-        with: { name: mukarrar-apk, path: out/ }
-      - name: Publish latest APK
+        continue-on-error: true
+        with: { name: mukarrar, path: out/, retention-days: 3 }
+      - name: نشر آخر نسخة
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest out/* --title "ماسح المكرر — أحدث APK" \
-            --notes "$(printf 'mukarrar.apk للتثبيت المباشر على هاتف أندرويد.\n\n%s' "$KIND")"
+          gh release create latest out/* --title "ماسح المكرر — أحدث نسخة" \
+            --notes "$(printf '%s\n\nملف mapping يُرفع مع النسخة في Play لفك التشويش في تقارير الأعطال.' "$KIND")"

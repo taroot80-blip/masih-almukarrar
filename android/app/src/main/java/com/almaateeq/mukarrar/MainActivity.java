@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private List<File> roots = new ArrayList<File>();
     private AdsManager ads;
     private InAppUpdates updates;
+    private Plan plan;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -109,7 +110,16 @@ public class MainActivity extends Activity {
 
         // الإعلانات: المفتاح عن بُعد أولًا، ثم موافقة المستخدم (UMP)، ثم الإعلان
         ads = new AdsManager(this, bannerHolder);
+        // الخطة: شهر مجاني ثم اشتراك شهري؛ المشترك بلا إعلانات
+        plan = new Plan(this, new Plan.Listener() {
+            @Override public void onPlan(JSONObject st) {
+                if (ads != null) ads.setPremium(st.optBoolean("sub"));
+                emit("plan", st);
+            }
+        });
+        ads.setPremium(plan.subscribed());
         ads.start();
+        plan.start();
         // تحديثات Google Play: مرن افتراضيًا، وإجباري إذا رُفعت النسخة بأولوية 4 أو 5
         updates = new InAppUpdates(this);
         updates.check();
@@ -142,6 +152,7 @@ public class MainActivity extends Activity {
         emitCaps();
         if (updates != null) updates.onResume();
         if (ads != null) ads.resume();
+        if (plan != null) plan.refresh();
     }
 
     @Override
@@ -160,6 +171,7 @@ public class MainActivity extends Activity {
         if (scanner != null) scanner.cancel = true;
         if (updates != null) updates.release();
         if (ads != null) ads.destroy();
+        if (plan != null) plan.release();
         web.destroy();
         super.onDestroy();
     }
@@ -245,11 +257,17 @@ public class MainActivity extends Activity {
             try {
                 final JSONObject o = new JSONObject(json);
                 String cmd = o.optString("cmd");
-                if ("ready".equals(cmd)) emitCaps();
+                if ("ready".equals(cmd)) { emitCaps(); if (plan != null) emit("plan", plan.state()); }
+                else if ("subscribe".equals(cmd)) runOnUiThread(new Runnable() { @Override public void run() { plan.subscribe(); } });
+                else if ("manage".equals(cmd)) runOnUiThread(new Runnable() { @Override public void run() { plan.manage(); } });
                 else if ("permission".equals(cmd)) runOnUiThread(new Runnable() { @Override public void run() { askPermission(); } });
                 else if ("cancel".equals(cmd)) { if (scanner != null) scanner.cancel = true; }
                 else if ("scan".equals(cmd)) scan(o);
-                else if ("delete".equals(cmd) || "move".equals(cmd)) apply(cmd, o.getJSONArray("ids"));
+                else if ("delete".equals(cmd) || "move".equals(cmd)) {
+                    // بعد الشهر المجاني: الحذف والنقل للمشتركين فقط (يُتحقق هنا لا في الصفحة وحدها)
+                    if (plan != null && !plan.unlocked()) { JSONObject st = plan.state(); st.put("locked", true); emit("plan", st); emit("done", new JSONObject().put("cancelled", true)); }
+                    else apply(cmd, o.getJSONArray("ids"));
+                }
                 else if ("open".equals(cmd)) openPage(o.optString("page"));
             } catch (Exception e) {
                 fail(e);

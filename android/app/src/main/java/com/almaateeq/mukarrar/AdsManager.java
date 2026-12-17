@@ -103,10 +103,18 @@ public final class AdsManager {
         MobileAds.initialize(act, s -> act.runOnUiThread(this::apply));
     }
 
+    /** المشترك في «ماسح المكرر» لا يرى إعلانات. */
+    private volatile boolean premium;
+    public void setPremium(boolean p) {
+        if (premium == p) return;
+        premium = p;
+        main.post(this::apply);
+    }
+
     /** يطبّق الحالة الحالية للمفتاح: يُظهر الإعلان أو يُخفيه تمامًا. */
     private void apply() {
         if (!started) return;
-        if (bannerOn) {
+        if (bannerOn && !premium) {
             if (banner == null) {
                 banner = new AdView(act);
                 banner.setAdUnitId(BANNER_ID);
@@ -122,8 +130,8 @@ public final class AdsManager {
             bannerHolder.setVisibility(View.GONE);
             if (banner != null) { bannerHolder.removeAllViews(); banner.destroy(); banner = null; }
         }
-        if (interstitialOn && inter == null) loadInterstitial();
-        if (!interstitialOn) inter = null;
+        if (interstitialOn && !premium && inter == null) loadInterstitial();
+        if (!interstitialOn || premium) inter = null;
     }
 
     private void loadInterstitial() {
@@ -137,7 +145,7 @@ public final class AdsManager {
     /** يُستدعى عند استراحة طبيعية فقط (مثل الرجوع من صفحة النتيجة)، لا عند الفتح ولا الخروج. */
     public void maybeShowInterstitial() {
         long now = System.currentTimeMillis();
-        if (!interstitialOn || inter == null || now - lastInter < INTERSTITIAL_GAP_MS) return;
+        if (premium || !interstitialOn || inter == null || now - lastInter < INTERSTITIAL_GAP_MS) return;
         lastInter = now;
         InterstitialAd ad = inter;
         inter = null;

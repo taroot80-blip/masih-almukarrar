@@ -295,6 +295,7 @@ $('#btnMove').addEventListener('click', function () {
   tap(); run('move', s);
 });
 function run(op, s) {
+  if (S.plan && !S.plan.unlocked) { paywall(true); return; }
   S.busy = true; S.op = { op: op, ids: s.ids, bytes: s.bytes };
   sheet('<div class="center"><div class="fold sm"><span></span><span></span><span></span><i></i></div><h2>' +
     (op === 'delete' ? 'أحذف المكررات' : 'أنقل المكررات') + '</h2><p class="num" id="opS">0 / ' + nf.format(s.ids.length) + '</p></div>');
@@ -334,6 +335,7 @@ $('#btnSettings').addEventListener('click', function () {
   tap();
   sheet('<h2>الإعدادات</h2>' +
     (S.caps.platform === 'ios' ? '' : '<div class="row"><span>امسح الملفات المخفية أيضًا<small>التي يبدأ اسمها بنقطة</small></span><button class="sw' + (S.set.hidden ? ' on' : '') + '" data-k="hidden" role="switch"></button></div>') +
+    (S.plan ? '<div class="row"><span>الاشتراك<small>' + (S.plan.sub ? 'مشترك، بلا إعلانات' : (S.plan.unlocked ? 'الشهر المجاني: باقٍ ' + nf.format(S.plan.trialDays) + ' يومًا' : 'انتهى الشهر المجاني')) + '</small></span><button class="chip" data-plan>' + (S.plan.sub ? 'إدارة' : 'اشترك') + '</button></div>' : '') +
     '<div class="row"><span>الأصوات</span><button class="sw' + (S.set.sound ? ' on' : '') + '" data-k="sound" role="switch"></button></div>' +
     '<div class="row"><span>كيف يُختار الأصل؟<small>الأقدم تاريخًا، ويُقدَّم الاسم الخالي من علامات النسخ. المطابقة حرفية تامة.</small></span></div>' +
     '<div class="row"><span>الخصوصية<small>المسح والحذف كلهما داخل جهازك، ولا تُرسل ملفاتك ولا أسماؤها إلى أي مكان. يستعمل التطبيق الإنترنت للإعلانات وتحديثات Google Play فقط.</small></span></div>' +
@@ -341,11 +343,56 @@ $('#btnSettings').addEventListener('click', function () {
     '<button class="btn mint" data-x>أغلق</button>');
 });
 $('#sheet').addEventListener('click', function (e) {
+  if (e.target.closest('[data-plan]')) { tap(); paywall(false); return; }
   var op = e.target.closest('[data-open]');
   if (op) { tap(); Bridge.post({ cmd: 'open', page: op.dataset.open }); return; }
   var sw = e.target.closest('.sw'); if (!sw) return;
   S.set[sw.dataset.k] = !S.set[sw.dataset.k];
   sw.classList.toggle('on', S.set[sw.dataset.k]); save('set', S.set); tap();
+});
+
+/* ---------- الخطة: شهر مجاني ثم اشتراك شهري ---------- */
+S.plan = null;
+function paintPlan() {
+  var p = S.plan, el = $('#planChip');
+  if (!el) {
+    el = document.createElement('button'); el.id = 'planChip'; el.className = 'planChip';
+    $('#scope').insertAdjacentElement('afterend', el);
+    el.addEventListener('click', function () { tap(); paywall(false); });
+  }
+  if (!p) { el.hidden = true; return; }
+  el.hidden = false;
+  el.className = 'planChip' + (p.sub ? ' ok' : (p.unlocked ? '' : ' end'));
+  el.textContent = p.sub ? 'مشترك ✓ · بلا إعلانات'
+    : (p.unlocked ? 'الشهر المجاني: باقٍ ' + nf.format(p.trialDays) + ' ' + (p.trialDays > 10 || p.trialDays < 3 ? 'يومًا' : 'أيام')
+      : 'انتهى الشهر المجاني · اشترك');
+}
+function paywall(locked) {
+  var p = S.plan || {};
+  var price = p.price ? p.price + ' شهريًا' : '1.29 دولار شهريًا';
+  if (p.sub) {
+    sheet('<div class="center"><div class="burst">' + CHECK + '</div><h2>أنت مشترك</h2><p>كل المزايا مفتوحة، وبلا إعلانات.</p></div>' +
+      '<button class="btn mint" data-manage>إدارة الاشتراك أو إلغاؤه</button><button class="btn ghostb" data-x>أغلق</button>');
+    return;
+  }
+  sheet('<h2>' + (locked || !p.unlocked ? 'انتهى الشهر المجاني' : 'اشترك في ماسح المكرر') + '</h2>' +
+    '<p>' + (locked || !p.unlocked ? 'المسح والمعاينة باقيان لك. ولحذف المكرر أو نقله اشترك في ماسح المكرر.' :
+      'باقٍ لك ' + nf.format(p.trialDays || 0) + ' يومًا مجانًا. اشترك متى شئت لتبقى كل المزايا بعد الشهر.') + '</p>' +
+    '<ul class="perks"><li>حذف المكرر ونقله بلا حدود</li><li>بلا إعلانات</li><li>يتجدد شهريًا، وتلغيه متى شئت من Google Play</li></ul>' +
+    (p.error ? '<p class="err">' + esc(p.error) + '</p>' : '') +
+    '<button class="btn gold" data-sub>اشترك · ' + esc(price) + '</button><button class="btn ghostb" data-x>ليس الآن</button>');
+}
+Bridge.on.plan = function (d) {
+  var was = S.plan; S.plan = d; paintPlan();
+  if (d.locked) { paywall(true); return; }
+  if (d.error) { paywall(false); return; }
+  if (was && !was.sub && d.sub) {
+    sheet('<div class="center"><div class="burst">' + CHECK + '</div><h2>شكرًا لاشتراكك</h2><p>فُتحت كل المزايا، وأُزيلت الإعلانات.</p></div><button class="btn gold" data-x>تم</button>');
+  }
+};
+$('#sheet').addEventListener('click', function (e) {
+  if (e.target.closest('[data-sub]')) { tap(); Bridge.post({ cmd: 'subscribe' }); return; }
+  if (e.target.closest('[data-manage]')) { tap(); Bridge.post({ cmd: 'manage' }); return; }
 });
 window.addEventListener('resize', moveInd);
 

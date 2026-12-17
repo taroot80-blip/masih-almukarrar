@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">ماسح المكرر</string>
     <!-- يُستبدل بالرقم الحقيقي بعد إنشاء التطبيق في AdMob -->
-    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_app_id" translatable="false">ca-app-pub-3387103384174605~9544522252</string>
     <color name="green">#173a2b</color>
     <color name="light">#f6f7f5</color>
 </resources>

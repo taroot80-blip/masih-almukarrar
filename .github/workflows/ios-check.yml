@@ -1,9 +1,6 @@
 name: iOS compile check
 # يتأكد أن نسخة آيفون وآيباد تُبنى (للمحاكي، بلا توقيع). الرفع إلى App Store من Xcode على الماك.
 on:
-  push:
-    branches: [main]
-    paths: ['ios/**', '.github/workflows/ios-check.yml']
   workflow_dispatch:
 jobs:
   build:

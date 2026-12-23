@@ -1,8 +1,5 @@
 name: ماسح المكرر — بناء أندرويد (محمي)
 on:
-  push:
-    branches: [main]
-    paths: ['www/**', 'android/**', '.github/workflows/build-apk.yml']
   workflow_dispatch:
 permissions:
   contents: write

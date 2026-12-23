@@ -134,6 +134,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         if (updates != null && updates.onActivityResult(code, result)) return;
+        if (Owner.onResult(this, code, result, data, new Runnable() { @Override public void run() { if (plan != null) plan.republish(); } })) return;
         super.onActivityResult(code, result, data);
     }
 
@@ -269,6 +270,11 @@ public class MainActivity extends Activity {
                     else apply(cmd, o.getJSONArray("ids"));
                 }
                 else if ("open".equals(cmd)) openPage(o.optString("page"));
+                else if ("win".equals(cmd)) runOnUiThread(new Runnable() { @Override public void run() { Feedback.success(MainActivity.this); } });
+                else if ("rate".equals(cmd)) runOnUiThread(new Runnable() { @Override public void run() { Feedback.askReview(MainActivity.this); } });
+                else if ("store".equals(cmd)) runOnUiThread(new Runnable() { @Override public void run() { Feedback.store(MainActivity.this); } });
+                else if ("share".equals(cmd)) runOnUiThread(new Runnable() { @Override public void run() { Feedback.share(MainActivity.this, "ماسح المكرر"); } });
+                else if ("owner".equals(cmd)) runOnUiThread(new Runnable() { @Override public void run() { Owner.pick(MainActivity.this); } });
             } catch (Exception e) {
                 fail(e);
             }

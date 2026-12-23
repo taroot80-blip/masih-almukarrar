@@ -64,7 +64,10 @@ public final class Plan {
     }
 
     /** هل يُسمح بالحذف والنقل الآن؟ */
-    public boolean unlocked() { return subscribed || trialLeftMs() > 0; }
+    public boolean unlocked() { return owner() || subscribed || trialLeftMs() > 0; }
+    /** المالك (حساب المطوّر) لا يرى الاشتراك ولا يُقفل عليه شيء. */
+    public boolean owner() { return prefs.getBoolean("owner", false); }
+    public void republish() { publish(); }
     public boolean subscribed() { return subscribed; }
 
     public void start() {
@@ -169,6 +172,7 @@ public final class Plan {
         JSONObject o = new JSONObject();
         try {
             o.put("sub", subscribed);
+            o.put("owner", owner());
             long left = trialLeftMs();
             o.put("trialDays", (int) Math.ceil(left / 86400000.0));
             o.put("unlocked", unlocked());

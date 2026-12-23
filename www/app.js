@@ -312,6 +312,7 @@ Bridge.on.done = function (d) {
   (d.failed || []).forEach(function (id) { failed[id] = 1; });
   var gone = {}, n = 0;
   op.ids.forEach(function (id) { if (!failed[id]) { gone[id] = 1; n++; } });
+  if (n > 0) setTimeout(function () { Bridge.post({ cmd: 'win' }); }, 1500); // لحظة نجاح حقيقية: طلب التقييم بشروطه (3 نجاحات، مرة كل 60 يومًا)
   var bytes = 0;
   S.groups = S.groups.filter(function (g) {
     g.files = g.files.filter(function (f) { if (gone[f.id]) { bytes += g.size; return false; } return true; });
@@ -333,23 +334,37 @@ Bridge.on.done = function (d) {
 /* ---------- الإعدادات ---------- */
 $('#btnSettings').addEventListener('click', function () {
   tap();
-  sheet('<h2>الإعدادات</h2>' +
+  sheet('<h2 id="setTitle">الإعدادات</h2>' +
     (S.caps.platform === 'ios' ? '' : '<div class="row"><span>امسح الملفات المخفية أيضًا<small>التي يبدأ اسمها بنقطة</small></span><button class="sw' + (S.set.hidden ? ' on' : '') + '" data-k="hidden" role="switch"></button></div>') +
-    (S.plan ? '<div class="row"><span>الاشتراك<small>' + (S.plan.sub ? 'مشترك، بلا إعلانات' : (S.plan.unlocked ? 'الشهر المجاني: باقٍ ' + nf.format(S.plan.trialDays) + ' يومًا' : 'انتهى الشهر المجاني')) + '</small></span><button class="chip" data-plan>' + (S.plan.sub ? 'إدارة' : 'اشترك') + '</button></div>' : '') +
+    (S.plan && S.plan.owner ? '<div class="row"><span>👑 أنت المالك<small>كل المزايا مفتوحة لك دائمًا</small></span></div>' :
+    S.plan ? '<div class="row"><span>الاشتراك<small>' + (S.plan.sub ? 'مشترك، بلا إعلانات' : (S.plan.unlocked ? 'الشهر المجاني: باقٍ ' + nf.format(S.plan.trialDays) + ' يومًا' : 'انتهى الشهر المجاني')) + '</small></span><button class="chip" data-plan>' + (S.plan.sub ? 'إدارة' : 'اشترك') + '</button></div>' : '') +
     '<div class="row"><span>الأصوات</span><button class="sw' + (S.set.sound ? ' on' : '') + '" data-k="sound" role="switch"></button></div>' +
     '<div class="row"><span>كيف يُختار الأصل؟<small>الأقدم تاريخًا، ويُقدَّم الاسم الخالي من علامات النسخ. المطابقة حرفية تامة.</small></span></div>' +
     '<div class="row"><span>الخصوصية<small>المسح والحذف كلهما داخل جهازك، ولا تُرسل ملفاتك ولا أسماؤها إلى أي مكان. يستعمل التطبيق الإنترنت للإعلانات وتحديثات Google Play فقط.</small></span></div>' +
+    (window.AndroidBridge ? '<div class="row"><span>قيّم التطبيق وشاركه<small>رأيك يساعد غيرك على الوصول إليه</small></span><span><button class="chip" data-fb="rate">قيّم</button> <button class="chip" data-fb="share">شارك</button></span></div>' : '') +
     '<div class="row"><span>سياسة الخصوصية وشروط الاستخدام</span><span><button class="chip" data-open="privacy">الخصوصية</button> <button class="chip" data-open="terms">الشروط</button></span></div>' +
     '<button class="btn mint" data-x>أغلق</button>');
 });
 $('#sheet').addEventListener('click', function (e) {
   if (e.target.closest('[data-plan]')) { tap(); paywall(false); return; }
+  var fb = e.target.closest('[data-fb]');
+  if (fb) { tap(); Bridge.post({ cmd: fb.dataset.fb }); return; }
   var op = e.target.closest('[data-open]');
   if (op) { tap(); Bridge.post({ cmd: 'open', page: op.dataset.open }); return; }
   var sw = e.target.closest('.sw'); if (!sw) return;
   S.set[sw.dataset.k] = !S.set[sw.dataset.k];
   sw.classList.toggle('on', S.set[sw.dataset.k]); save('set', S.set); tap();
 });
+
+/* تعرّف المالك: ضغطة مطوّلة (ثانيتان) على عنوان «الإعدادات» تفتح نافذة أندرويد لاختيار الحساب، مرة واحدة على الجهاز */
+(function () {
+  var t = null;
+  function start(e) { if (!e.target.closest || !e.target.closest('#setTitle')) return; t = setTimeout(function () { t = null; Bridge.post({ cmd: 'owner' }); }, 2000); }
+  function stop() { if (t) { clearTimeout(t); t = null; } }
+  $('#sheet').addEventListener('touchstart', start, { passive: true });
+  $('#sheet').addEventListener('mousedown', start);
+  ['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(function (ev) { $('#sheet').addEventListener(ev, stop); });
+})();
 
 /* ---------- الخطة: شهر مجاني ثم اشتراك شهري ---------- */
 S.plan = null;
@@ -362,6 +377,7 @@ function paintPlan() {
   }
   if (!p) { el.hidden = true; return; }
   el.hidden = false;
+  if (p.owner) { el.className = 'planChip ok'; el.textContent = '👑 أنت المالك'; return; }
   el.className = 'planChip' + (p.sub ? ' ok' : (p.unlocked ? '' : ' end'));
   el.textContent = p.sub ? 'مشترك ✓ · بلا إعلانات'
     : (p.unlocked ? 'الشهر المجاني: باقٍ ' + nf.format(p.trialDays) + ' ' + (p.trialDays > 10 || p.trialDays < 3 ? 'يومًا' : 'أيام')
@@ -370,6 +386,10 @@ function paintPlan() {
 function paywall(locked) {
   var p = S.plan || {};
   var price = p.price ? p.price + ' شهريًا' : '1.29 دولار شهريًا';
+  if (p.owner) {
+    sheet('<div class="center"><div class="burst">' + CHECK + '</div><h2>👑 أنت المالك</h2><p>كل المزايا مفتوحة لك دائمًا.</p></div><button class="btn gold" data-x>تم</button>');
+    return;
+  }
   if (p.sub) {
     sheet('<div class="center"><div class="burst">' + CHECK + '</div><h2>أنت مشترك</h2><p>كل المزايا مفتوحة، وبلا إعلانات.</p></div>' +
       '<button class="btn mint" data-manage>إدارة الاشتراك أو إلغاؤه</button><button class="btn ghostb" data-x>أغلق</button>');
